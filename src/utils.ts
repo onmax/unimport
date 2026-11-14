@@ -436,7 +436,9 @@ export function addImportToCode(
   newEntries = onStringified?.(newEntries, newImports) ?? newEntries
 
   if (newEntries) {
-    const insertionIndex = injectAtLast
+    // no import can end before the first occurrence when it is at the start of the code,
+    // which is always the case for the `oxc` and `acorn` parsers
+    const insertionIndex = injectAtLast && firstOccurrence > 0
       ? findStaticImportsLazy().reverse().find(i => i.end <= firstOccurrence)?.end ?? 0
       : 0
 

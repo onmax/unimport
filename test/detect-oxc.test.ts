@@ -31,6 +31,18 @@ describe('detect-oxc', () => {
     expect(result.s.hasChanged()).toBe(true)
   })
 
+  it('should inject imports at the start with `injectAtEnd`', async () => {
+    const code = `import { a } from 'a'\nconst value = ref(a)`
+
+    const result = await ctx.injectImports(code, '/x/file.ts', { injectAtEnd: true })
+
+    expect(result.code).toMatchInlineSnapshot(`
+      "import { ref } from 'vue';
+      import { a } from 'a'
+      const value = ref(a)"
+    `)
+  })
+
   it('should not inject imports for locally shadowed names', async () => {
     const code = `export function f(ref: unknown) { return ref }\nexport default defineEventHandler(() => 1)`
 
