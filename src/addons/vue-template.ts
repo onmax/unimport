@@ -14,12 +14,22 @@ export function vueTemplateAddon(): Addon {
         return s
 
       const matches = Array.from(s.original.matchAll(RE_CONTEXT))
+      if (!matches.length)
+        return s
+
       const imports = await this.getImports()
+      const importMap = new Map<string, Import>()
+      for (const i of imports) {
+        if (i.as && !i.type && !importMap.has(i.as))
+          importMap.set(i.as, i)
+      }
+
+      const seen = new Set<string>()
       let targets: Import[] = []
 
       for (const match of matches) {
         const name = match[1]
-        const item = imports.find(i => i.as === name && !i.type)
+        const item = importMap.get(name)
         if (!item)
           continue
 
@@ -28,7 +38,8 @@ export function vueTemplateAddon(): Addon {
 
         const tempName = `__unimport_${name}`
         s.overwrite(start, end, `(${JSON.stringify(name)} in _ctx ? _ctx.${name} : ${UNREF_KEY}(${tempName}))`)
-        if (!targets.some(i => i.as === tempName)) {
+        if (!seen.has(tempName)) {
+          seen.add(tempName)
           targets.push({
             ...item,
             as: tempName,

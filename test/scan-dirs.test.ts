@@ -391,3 +391,19 @@ it('normalizeScanDirs', () => {
       ]
     `)
 })
+
+it('dedupeDtsExports distinguishes omitted alias from literal aliases and keeps .d.ts enums without non-dts decls', () => {
+  const result = dedupeDtsExports([
+    { name: 'DtsEnum', as: 'DtsEnum', from: '/a/enum.js' },
+    { name: 'DtsEnum', as: 'DtsEnum', from: '/a/enum.d.ts', type: true, declarationType: 'enum' },
+    { name: 'Sentinel', as: '\uFFFF', from: '/a/sentinel.js' },
+    { name: 'Sentinel', from: '/a/sentinel.d.ts', type: true },
+  ])
+
+  expect(result).toEqual([
+    { name: 'DtsEnum', as: 'DtsEnum', from: '/a/enum.js' },
+    { name: 'DtsEnum', as: 'DtsEnum', from: '/a/enum.d.ts', type: true, declarationType: 'enum' },
+    { name: 'Sentinel', as: '\uFFFF', from: '/a/sentinel.js' },
+    { name: 'Sentinel', from: '/a/sentinel.d.ts', type: true },
+  ])
+})

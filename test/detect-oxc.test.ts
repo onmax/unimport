@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createUnimport } from '../src'
+import * as detectOxc from '../src/detect-oxc'
 
 describe('detect-oxc', () => {
   const ctx = createUnimport({
@@ -121,5 +122,56 @@ describe('detect-oxc', () => {
       import { foo } from 'foo'
       console.log(fooBar())"
     `)
+  })
+
+  it('skips oxc parsing for non-unicode backslashes without virtualImports', async () => {
+    const oxcSpy = vi.spyOn(detectOxc, 'detectImportsOxc')
+    try {
+      const skippedCode = `const text = "line1\\n\\"quoted\\""\nconst re = /\\d+\\s+/\nexport const x = re.test(text)`
+      const skipped = await ctx.injectImports(skippedCode, '/x/skip.ts')
+      expect(skipped.imports).toEqual([])
+      expect(skipped.code).toBe(skippedCode)
+      expect(oxcSpy).not.toHaveBeenCalled()
+    }
+    finally {
+      oxcSpy.mockRestore()
+    }
+  })
+
+  it('still parses hex-escaped virtual imports when autoImport is false', async () => {
+    const virtualCtx = createUnimport({
+      parser: 'oxc',
+      virtualImports: ['#imports'],
+      imports: [{ name: 'ref', from: 'vue' }],
+    })
+
+    const result = await virtualCtx.injectImports(`import { ref } from '#im\\x70orts'\nconsole.log(ref)`, '/x/virtual.ts', {
+      autoImport: false,
+    })
+    expect(result.code).toContain(`import { ref } from 'vue'`)
+    expect(result.code).not.toContain('#im\\x70orts')
+  })
+
+  it('does not skip oxc when extendImports configures virtualImports on first injection', async () => {
+    const virtualCtx = createUnimport({
+      parser: 'oxc',
+      imports: [{ name: 'ref', from: 'vue' }],
+      addons: [
+        {
+          extendImports(imports) {
+            this.options.virtualImports = ['#imports']
+            return imports
+          },
+        },
+      ],
+    })
+
+    const result = await virtualCtx.injectImports(
+      `import { ref } from '#imports'\nconst re = /\\s/\nconsole.log(ref, re)`,
+      '/x/virtual.ts',
+      { autoImport: false },
+    )
+    expect(result.code).toContain(`import { ref } from 'vue'`)
+    expect(result.code).not.toContain('#imports')
   })
 })

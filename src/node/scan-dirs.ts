@@ -160,21 +160,47 @@ export async function scanDirExports(dirs: (string | ScanDir)[], options?: ScanD
 }
 
 export function dedupeDtsExports(exports: Import[]) {
+  const nonTypeByName = new Map<string, Set<string | undefined>>()
+  const nonDtsDeclByKind = new Map<string, Map<string, Set<string | undefined>>>()
+
+  for (const e of exports) {
+    if (!e.type) {
+      let aliases = nonTypeByName.get(e.name)
+      if (!aliases) {
+        aliases = new Set()
+        nonTypeByName.set(e.name, aliases)
+      }
+      aliases.add(e.as)
+    }
+    else if (
+      (e.declarationType === 'enum' || e.declarationType === 'const enum' || e.declarationType === 'class')
+      && !RE_DTS_EXT.test(e.from)
+    ) {
+      let byName = nonDtsDeclByKind.get(e.declarationType)
+      if (!byName) {
+        byName = new Map()
+        nonDtsDeclByKind.set(e.declarationType, byName)
+      }
+      let aliases = byName.get(e.name)
+      if (!aliases) {
+        aliases = new Set()
+        byName.set(e.name, aliases)
+      }
+      aliases.add(e.as)
+    }
+  }
+
   // Dedupe imports for the same export name exists in both `.js` and `.d.ts` file,
   // We remove the type-only entry from `.d.ts`
   return exports.filter((i) => {
-    if (!i.type)
-      return true
-
-    // Only dedupe if the type-only export comes from a .d.ts file
-    if (!RE_DTS_EXT.test(i.from))
+    if (!i.type || !RE_DTS_EXT.test(i.from))
       return true
 
     // import enum and class as both value and type, unless the non-dts file already declares one
     if (i.declarationType === 'enum' || i.declarationType === 'const enum' || i.declarationType === 'class')
-      return !exports.some(e => e.as === i.as && e.name === i.name && e.type && e.declarationType === i.declarationType && !RE_DTS_EXT.test(e.from))
+      return !nonDtsDeclByKind.get(i.declarationType)?.get(i.name)?.has(i.as)
 
-    return !exports.some(e => e.as === i.as && e.name === i.name && !e.type)
+    return !nonTypeByName.get(i.name)?.has(i.as)
   })
 }
 

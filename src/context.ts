@@ -251,7 +251,10 @@ async function injectImports(
     }
   }
 
-  const { isCJSContext, matchedImports, firstOccurrence } = await detectImports(s, ctx, options, id)
+  const canReuseStrippedCode = (!options?.parser || options.parser === 'regex')
+    && !(options?.transformVirtualImports !== false && ctx.options.virtualImports?.length)
+
+  const { isCJSContext, matchedImports, firstOccurrence, strippedCode } = await detectImports(s, ctx, options, id)
   const imports = await resolveImports(ctx, matchedImports, id)
 
   if (ctx.options.commentsDebug?.some(c => s.original.includes(c))) {
@@ -259,6 +262,8 @@ async function injectImports(
     const log = ctx.options.debugLog || console.log
     log(`[unimport] ${imports.length} imports detected in "${id}"${imports.length ? `: ${imports.map(i => i.name).join(', ')}` : ''}`)
   }
+
+  const reusableStrippedCode = canReuseStrippedCode ? strippedCode : undefined
 
   return {
     ...addImportToCode(
@@ -280,6 +285,7 @@ async function injectImports(
 
         return str
       },
+      reusableStrippedCode,
     ),
     imports,
   }
@@ -290,8 +296,12 @@ async function canSkipImportDetection(
   ctx: UnimportContext,
   options?: InjectImportsOptions,
 ) {
-  // AST parsers resolve `\uXXXX` escapes in identifiers, which a raw-text scan cannot match.
-  if (options?.parser && options.parser !== 'regex' && code.includes('\\'))
+  const mayHaveVirtualImports = options?.transformVirtualImports !== false
+    && (Boolean(ctx.options.virtualImports?.length) || ctx.addons.some(addon => addon.extendImports))
+  // AST parsers decode escapes that raw-text scanning cannot match:
+  // virtual import string specifiers allow any `\` escape (e.g. `\x70`),
+  // while identifiers only allow `\u` escapes.
+  if (options?.parser && options.parser !== 'regex' && code.includes(mayHaveVirtualImports ? '\\' : '\\u'))
     return false
 
   if (ctx.addons.some(addon =>

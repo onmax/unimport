@@ -146,4 +146,24 @@ describe('vue-template', () => {
       }"
     `)
   })
+
+  it('picks the first matching value import for duplicate aliases', async () => {
+    const dupCtx = createUnimport({
+      imports: [
+        { name: 'foo', from: 'first-pkg', as: 'foo' },
+      ],
+      addons: [
+        vueTemplateAddon(),
+        {
+          extendImports(imports) {
+            return [...imports, { name: 'foo', from: 'second-pkg', as: 'foo' }]
+          },
+        },
+      ],
+    })
+
+    const out = await dupCtx.injectImports('const r = (_ctx) => _ctx.foo', 'a.vue')
+    expect(out.code).toContain(`import { foo as __unimport_foo } from 'first-pkg'`)
+    expect(out.code).not.toContain('second-pkg')
+  })
 })
